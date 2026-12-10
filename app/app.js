@@ -718,9 +718,10 @@ function finsAlternatives(mask) {
 // Génère un plan d'entraînement à partir de la partition analysée (métadonnées seulement).
 // Le prof : découpe adaptatif (solos plus fins), techniques détectées, coaching par section,
 // repères de section du fichier (Intro/Couplet/Refrain...), tempo réel par mesure, capo, accords.
-function genererPlan(trackIndex) {
-  if (!alphaApi || !alphaApi.score) return { tempo: 100, tempoLabel: '100', sections: [], capo: 0 };
-  const score = alphaApi.score;
+// decoupe (optionnel) : liste de {from, to} imposée (ex. phrases musicales), sinon découpe adaptative 2/4 mesures.
+function genererPlan(trackIndex, scoreArg, decoupe) {
+  const score = scoreArg || (alphaApi && alphaApi.score);
+  if (!score) return { tempo: 100, tempoLabel: '100', sections: [], capo: 0 };
   const staff = score.tracks[trackIndex].staves[0];
   const bars = staff.bars;
   const masterBars = score.masterBars;
@@ -763,10 +764,11 @@ function genererPlan(trackIndex) {
   const dur = i => bstat[i];
   const hard = i => dur(i).bends > 0 || dur(i).maxDur >= 16 || dur(i).notes >= 6;
   const sections = [];
-  let i = 0;
-  while (i < N) {
-    const size = hard(i) ? 2 : 4;
-    const from = i, to = Math.min(i + size - 1, N - 1);
+  let i = 0, k = 0;
+  while (decoupe ? k < decoupe.length : i < N) {
+    let from, to;
+    if (decoupe) { from = decoupe[k].from; to = decoupe[k].to; k++; }
+    else { const size = hard(i) ? 2 : 4; from = i; to = Math.min(i + size - 1, N - 1); }
     const a = { notes: 0, bends: 0, slides: 0, hammers: 0, vib: 0, chords: 0, palm: 0, maxDur: 0, trip: false, fmin: 99, fmax: 0 };
     for (let j = from; j <= to; j++) {
       const s = bstat[j];
@@ -774,7 +776,7 @@ function genererPlan(trackIndex) {
       a.chords += s.chords; a.palm += s.palm; a.maxDur = Math.max(a.maxDur, s.maxDur); a.trip = a.trip || s.trip;
       a.fmin = Math.min(a.fmin, s.fmin); a.fmax = Math.max(a.fmax, s.fmax);
     }
-    i = to + 1;
+    if (!decoupe) i = to + 1;
     if (a.notes === 0) continue;
     const dens = a.notes / (to - from + 1);
     let type = 'Riff';

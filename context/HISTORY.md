@@ -4,6 +4,69 @@
 
 ---
 
+## 2026-12-10 — Refonte v2 : "le morceau, c'est le jeu"
+
+### Pourquoi
+- Arnaud ne se motivait pas : l'appli était une boîte à outils (routine de 7 blocs séparée du morceau,
+  morceau verrouillé derrière les exos, aucun gain dès la 1re séance, auto-validation sans retour).
+- Étude web (JustinGuitar, Rocksmith, Guitar Pro, Yousician, recherche sur les adultes) : structure +
+  morceaux qu'on aime + sentiment de progresser ; routines rigides et retours négatifs font décrocher.
+
+### Ce qui a été construit (nouveau fichier app/prof.js, onglets Jouer / Morceaux / Progrès)
+- **Jouer** : séance guidée ~15 min, un seul bouton. Échauffement 3 min choisi selon la technique de la
+  section du jour (bends, legato, accords…), section du jour 8 min, récompense 4 min (jouer d'une traite
+  tout ce qu'on sait, avec le groupe, guitare du disque coupée), écran de fin (XP, niveau, semaine).
+- **Morceaux** : import de n'importe quel fichier Guitar Pro (stocké en IndexedDB sur l'appareil),
+  choix de la piste, découpe automatique en PHRASES musicales (coupées aux silences, aux repères de
+  section, max 4 mesures, 2 si très dense). Sections identiques détectées et apprises une seule fois.
+  Parcours en carte de niveaux, bouton "Travailler" sur n'importe quelle section.
+- **6 paliers par section** (façon riff repeater) : Écoute (100 %, guitare seule) → Décortiquer (50 %,
+  40 % en solo) → Propre (70 %) → Presque (85 %, groupe) → À tempo (100 %, sans ta guitare) → Enchaîné
+  (avec la section d'avant). Étoiles ★ à 3, ★★ à 5, ★★★ à 6.
+- Lecteur de section : boucle, compteur de boucles, décompte, vitesse ±, **accélérateur** (+3 % toutes les
+  2 boucles jusqu'à la cible), son Guitare seule / Tout le groupe / Sans ta guitare, clic optionnel.
+- Boutons "Je la tiens" / "Pas encore" (baisse de 10 %, message bienveillant, au 3e raté : laisse reposer)
+  / "Trop facile" (saute 2 paliers).
+- **Progrès** : XP, 10 niveaux (Gratteur du dimanche → Légende du manche), semaine L-D avec objectif
+  5/7 (pas de streak punitive), **enregistrements micro** par section avec comparaison avant/après.
+- Voix du prof : accueil selon l'historique (1re fois, retour après pause, jour suivant…).
+- Anciens onglets gardés : Exercices (ex-Aujourd'hui), Méthode, Partition, Métro. L'ancien onglet
+  Morceau (plan écrit à la main) est retiré de la navigation. L'ancienne partition importée est
+  reprise automatiquement comme 1er morceau.
+- `genererPlan(piste, score, decoupe)` accepte maintenant un score et une découpe imposée.
+
+### Audit de la v1 (fait le jour même, corrigé)
+- Découpe fixe 2/4 mesures → 47 sections sur I Need You Tonight, toutes différentes (le jeu de Gibbons
+  est fait de fills). Passage à la découpe par phrases : 35 sections plus musicales. Version de plan
+  (PLAN_V) pour re-découper les morceaux déjà importés.
+- En-tête de partition (titre, accordage) masqué dans la vue section : gain de place sur iPhone.
+- Sections nommées "Phrase N" (ou repère du fichier) au lieu de "Riff 7".
+- Bouton de lecture remonté au-dessus de la partition (accessible au pouce).
+- Conseil de section : tempo d'origine retiré (contredisait la vitesse du palier).
+- Étape "Échauffement" n'apparaît cochée que si elle a été faite.
+- Sélecteur de fichier sans filtre d'extension (iOS grise souvent les .gpx sinon).
+- `navigator.storage.persist()` pour éviter l'effacement des morceaux/enregistrements.
+
+### Refonte visuelle "jeu vidéo coloré" (même jour, choix d'Arnaud : l'interface sombre était triste)
+- Thème clair lavande, en-tête dégradé violet/rose/orange, police arrondie (ui-rounded), cartes et
+  boutons en relief 3D (style Duolingo), couleurs vives par rôle (vert = valider, bleu = écouter,
+  jaune = palier en cours/XP, violet = navigation, orange = jours joués).
+- Mascotte **Médi** (un médiator orange en SVG) qui parle dans des bulles et fait la fête en fin de séance.
+- Accueil : anneau de progression du morceau + "Ta route" (chemin de niveaux en zigzag, nœud du jour
+  "C'EST ICI !", étoiles, chapitres). Le parcours de l'onglet Morceaux utilise le même chemin.
+- Confettis + petit jingle à chaque palier validé (plus gros quand une section est acquise et en fin de séance).
+- Anciens onglets (Exercices, Méthode, Partition, Métro) adaptés au thème par surcharge CSS en fin de style.css.
+
+### Limites connues / pistes suivantes
+- Validation déclarative (pas de détection des notes au micro, peu fiable sur guitare saturée).
+- Pas encore de version "squelette" d'une section (moins de notes) : seulement la vitesse et le découpage.
+- Échauffement puisé dans les 10 blocs de routine ; la Méthode (120 exos) n'est pas encore branchée
+  dans la séance.
+- Testé dans le navigateur (desktop + gabarit iPhone) avec le vrai fichier I Need You Tonight, pas
+  encore sur l'iPhone d'Arnaud (micro, import depuis Fichiers, son).
+
+---
+
 ## 2026-07-02 (après-midi) — Phase 0 : évaluation
 
 ### Bilan de niveau (questionnaire)

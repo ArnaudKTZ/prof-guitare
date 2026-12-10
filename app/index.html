@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Prof de guitare</title>
-  <meta name="theme-color" content="#1a1a1f" />
+  <meta name="theme-color" content="#8b5cf6" />
   <link rel="manifest" href="manifest.webmanifest" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -20,15 +20,20 @@
   </header>
 
   <nav id="tabs">
-    <button data-vue="aujourdhui" class="actif">Aujourd'hui</button>
-    <button data-vue="apprendre">Apprendre</button>
-    <button data-vue="morceau">Morceau</button>
+    <button data-vue="jouer" class="actif">🎸 Jouer</button>
+    <button data-vue="morceaux">Morceaux</button>
+    <button data-vue="progres">Progrès</button>
+    <button data-vue="aujourdhui">Exercices</button>
+    <button data-vue="apprendre">Méthode</button>
     <button data-vue="partition">Partition</button>
     <button data-vue="metronome">Métro</button>
   </nav>
 
   <main>
-    <section id="vue-aujourdhui" class="vue actif"></section>
+    <section id="vue-jouer" class="vue actif"></section>
+    <section id="vue-morceaux" class="vue"></section>
+    <section id="vue-progres" class="vue"></section>
+    <section id="vue-aujourdhui" class="vue"></section>
     <section id="vue-apprendre" class="vue"></section>
     <section id="vue-morceau" class="vue"></section>
     <section id="vue-partition" class="vue"></section>
@@ -43,7 +48,10 @@
     <button id="mini-plus" aria-label="Plus vite">+</button>
   </div>
 
+  <div id="parking" hidden></div>
+
   <script src="data.js"></script>
   <script src="app.js"></script>
+  <script src="prof.js"></script>
 </body>
 </html>

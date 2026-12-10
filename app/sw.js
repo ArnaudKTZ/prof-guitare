@@ -1,10 +1,11 @@
 // Service worker minimal : cache-first pour un usage hors-ligne.
-const CACHE = 'guitare-v8';
+const CACHE = 'guitare-v10';
 const ASSETS = [
   'index.html',
   'style.css',
   'data.js',
   'app.js',
+  'prof.js',
   'manifest.webmanifest',
   'icon.svg'
 ];
