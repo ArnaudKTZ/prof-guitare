@@ -1,13 +1,13 @@
 // Service worker minimal : cache-first pour un usage hors-ligne.
-const CACHE = 'guitare-v11';
+const CACHE = 'guitare-v12';
 // Le numéro ?v= des fichiers dans index.html doit suivre celui du cache (évite de mélanger
 // une nouvelle page avec une ancienne feuille de style gardée par le navigateur).
 const ASSETS = [
   'index.html',
-  'style.css?v=11',
-  'data.js?v=11',
-  'app.js?v=11',
-  'prof.js?v=11',
+  'style.css?v=12',
+  'data.js?v=12',
+  'app.js?v=12',
+  'prof.js?v=12',
   'manifest.webmanifest',
   'icon.svg'
 ];

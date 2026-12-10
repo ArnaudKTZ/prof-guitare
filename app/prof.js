@@ -522,7 +522,7 @@ function renderAccueil(el, m, e) {
       ${avatar()}
       <p>${messageAccueil(e)}</p>
     </div>`;
-  if (!m || !planCourant) {
+  if (!m || !planCourant || !planCourant.sections.length) {
     html += `
       <div class="carte">
         <h3>Choisis ton morceau</h3>
@@ -612,7 +612,7 @@ function renderEchauffement(el) {
 
 async function renderSection(el) {
   const m = morceauCourant;
-  if (!m || !planCourant) { Seance.etape = 0; return renderJouer(); }
+  if (!m || !planCourant || !planCourant.sections.length) { Seance.etape = 0; return renderJouer(); }
   const e = Etat.get();
   const prog = e.prog[m.id] || { paliers: {} };
   if (Seance.sectionIdx === null) Seance.sectionIdx = sectionDuJour(prog, planCourant);
@@ -1101,7 +1101,8 @@ async function majPlans() {
   for (const m of liste) {
     const k = 'prof-meta-' + m.id + '-' + m.piste;
     const meta = LS.get(k, null);
-    if (meta && meta.plan && meta.plan.v === PLAN_V) continue;
+    // Plan vide = analyse ratée (ex. ancien app.js en cache le jour de la mise à jour) : on refait.
+    if (meta && meta.plan && meta.plan.v === PLAN_V && meta.plan.sections.length) continue;
     try {
       const score = await lireScore(new Uint8Array(m.bytes));
       LS.set(k, { plan: allegerPlan(analyserMorceau(score, m.piste)) });
