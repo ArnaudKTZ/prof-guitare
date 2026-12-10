@@ -57,6 +57,15 @@
 - Confettis + petit jingle à chaque palier validé (plus gros quand une section est acquise et en fin de séance).
 - Anciens onglets (Exercices, Méthode, Partition, Métro) adaptés au thème par surcharge CSS en fin de style.css.
 
+### Publication (même jour)
+- Publié sur https://arnaudktz.github.io/prof-guitare/ (commits 776abce, puis 2 correctifs).
+- **Piège de cache rencontré** : le navigateur a servi la nouvelle page avec l'ancien style.css et
+  l'ancien app.js (cache HTTP de GitHub Pages ~10 min). Résultat : mascotte géante, et l'ancienne
+  partition reprise avec 0 section, affichée « terminée à 100 % ». Corrigé : fichiers appelés avec
+  `?v=N` dans index.html (N = numéro du cache du service worker, à monter ENSEMBLE à chaque
+  publication), service worker en `cache: 'no-cache'`, et réanalyse automatique de tout plan vide.
+- Vérifié dans Chrome après publication : ta partition de juillet reprise, 35 phrases, aucune erreur.
+
 ### Limites connues / pistes suivantes
 - Validation déclarative (pas de détection des notes au micro, peu fiable sur guitare saturée).
 - Pas encore de version "squelette" d'une section (moins de notes) : seulement la vitesse et le découpage.
@@ -64,6 +73,8 @@
   dans la séance.
 - Testé dans le navigateur (desktop + gabarit iPhone) avec le vrai fichier I Need You Tonight, pas
   encore sur l'iPhone d'Arnaud (micro, import depuis Fichiers, son).
+- Pour publier : commit sur main, monter `?v=` dans index.html ET `CACHE` dans sw.js, puis
+  `git subtree push --prefix app origin gh-pages`.
 
 ---
 
