@@ -1,11 +1,13 @@
 // Service worker minimal : cache-first pour un usage hors-ligne.
-const CACHE = 'guitare-v10';
+const CACHE = 'guitare-v11';
+// Le numéro ?v= des fichiers dans index.html doit suivre celui du cache (évite de mélanger
+// une nouvelle page avec une ancienne feuille de style gardée par le navigateur).
 const ASSETS = [
   'index.html',
-  'style.css',
-  'data.js',
-  'app.js',
-  'prof.js',
+  'style.css?v=11',
+  'data.js?v=11',
+  'app.js?v=11',
+  'prof.js?v=11',
   'manifest.webmanifest',
   'icon.svg'
 ];
@@ -26,7 +28,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   e.respondWith(
-    fetch(e.request).then(res => {
+    fetch(e.request, { cache: 'no-cache' }).then(res => {
       const copy = res.clone();
       caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
       return res;
