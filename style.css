@@ -519,3 +519,87 @@ pre.tab { background: #2b2150; border: none; color: var(--jaune); border-radius:
 #confettis { position: fixed; inset: 0; pointer-events: none; z-index: 60; }
 .fin-seance .prof-avatar { width: 96px; height: 96px; margin: 0 auto 4px; }
 .prof-bulle.bulle-inline { margin-top: 0; }
+
+/* ===================== Lot 1 + 2 : guidage et Tournée ===================== */
+nav#tabs { justify-content: center; gap: 5px; padding-left: 8px; padding-right: 8px; }
+nav#tabs button { flex: 1 1 0; min-width: 0; padding: 10px 4px; font-size: 12.5px; letter-spacing: 0; text-transform: none; overflow: hidden; text-overflow: ellipsis; }
+nav#tabs .outils-btn { flex: 0 0 auto; font-size: 18px; padding: 7px 11px; }
+#mini-metro { display: none; }
+body.avec-metro #mini-metro { display: flex; }
+#retour-outils { display: none; margin: 0 0 12px; text-transform: none; }
+
+.lecon { border-color: var(--accent); box-shadow: 0 5px 0 var(--accent); }
+.objectif { background: linear-gradient(90deg, #fff3c4, #ffe6f0); border-radius: 12px; padding: 8px 12px; font-weight: 800; font-size: 14px; margin-bottom: 10px; }
+.lecon-tete { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.lecon-tete h3 { margin: 0; font-size: 20px; }
+.lecon-etape { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-bottom: 2px dashed var(--bordure); font-weight: 700; }
+.lecon-etape .num-etape { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 900; flex: none; }
+.lecon-etape .em { font-size: 20px; }
+.lecon-etape .txt { flex: 1; }
+.lecon-etape .duree { color: var(--texte-doux); font-size: 13px; }
+.lien { display: block; width: 100%; background: none; border: none; color: var(--accent); font-weight: 800; font-size: 14px; padding: 12px; cursor: pointer; font-family: inherit; text-decoration: underline; }
+.autre { display: flex; flex-direction: column; gap: 8px; }
+.autre[hidden] { display: none; }
+.choix { text-align: left; background: var(--bg-carte-2); border: 2px solid var(--bordure); border-radius: 14px; padding: 10px 12px; cursor: pointer; font-family: inherit; color: var(--texte); box-shadow: 0 3px 0 var(--bordure); }
+.choix b { display: block; font-size: 15px; }
+.choix small { color: var(--texte-doux); font-weight: 600; }
+.tournee-ligne { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; }
+.serie { color: var(--orange); font-weight: 900; }
+.gros-serie { font-size: 18px; margin: 4px 0; }
+.bandeau-bonus, .bandeau-express { background: var(--jaune); color: #5a4500; font-weight: 900; text-align: center; padding: 10px; border-radius: 14px; margin-bottom: 14px; box-shadow: 0 4px 0 var(--jaune-fonce); }
+.bandeau-express { background: var(--strat); color: #fff; box-shadow: 0 4px 0 var(--bleu-fonce); }
+
+/* Guidage : le bouton à presser clignote */
+.guide { animation: guide 1.1s ease-in-out infinite; }
+@keyframes guide { 0%, 100% { box-shadow: 0 5px 0 rgba(0,0,0,.18), 0 0 0 0 rgba(139,92,246,.6); } 50% { box-shadow: 0 5px 0 rgba(0,0,0,.18), 0 0 0 9px rgba(139,92,246,0); } }
+.coach { background: #f3eaff; border: 2px solid #d9c6ff; border-radius: 14px; padding: 10px 12px; font-weight: 700; font-size: 15px; line-height: 1.4; }
+.reglages { margin-top: 14px; border-top: 2px dashed var(--bordure); padding-top: 8px; }
+.reglages summary { cursor: pointer; font-weight: 800; color: var(--texte-doux); padding: 6px 0; }
+
+.missions .mission { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-weight: 700; }
+.missions .coche { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--bordure); display: grid; place-items: center; color: #fff; font-weight: 900; flex: none; }
+.missions .mission.ok .coche { background: var(--ok); border-color: var(--ok-fonce); }
+.missions .mission.ok { color: var(--texte-doux); text-decoration: line-through; }
+
+.chemin .noeud2.verrou .rond { background: #ece6fa; color: var(--texte-doux); box-shadow: 0 6px 0 #d9d0ee; font-size: 18px; }
+.chemin .noeud2.boss .rond { background: #ff6b6b; box-shadow: 0 6px 0 #d84848; font-size: 28px; width: 74px; height: 70px; }
+.chemin .noeud2.boss.battu .rond { background: var(--jaune); box-shadow: 0 6px 0 var(--jaune-fonce); }
+.chemin .noeud2.boss.jour .rond { background: #ff4b4b; box-shadow: 0 6px 0 #c22, 0 0 0 8px rgba(255,75,75,.2); }
+.chemin .noeud2.concert .rond { background: linear-gradient(135deg, #8b5cf6, #ff4b8b); box-shadow: 0 6px 0 var(--violet-fonce); font-size: 30px; width: 86px; height: 80px; }
+.chemin .noeud2.concert.battu .rond { background: var(--jaune); box-shadow: 0 6px 0 var(--jaune-fonce); }
+.chemin .noeud2.concert.jour { margin-top: 26px; }
+
+.boss-carte { text-align: center; border-color: #ff6b6b; box-shadow: 0 5px 0 #d84848; }
+.scene-carte { text-align: center; background: linear-gradient(160deg, #2b2150, #6d3fd9); color: #fff; border: none; box-shadow: 0 5px 0 #1b1340; }
+.scene-carte .but { color: #fff; }
+.boss-tete { font-size: 56px; line-height: 1; }
+
+.modale-fond { position: fixed; inset: 0; background: rgba(43,33,80,.55); z-index: 70; display: grid; place-items: center; padding: 20px; backdrop-filter: blur(3px); }
+.modale { background: #fff; border-radius: 24px; padding: 22px; max-width: 380px; width: 100%; text-align: center; box-shadow: 0 8px 0 rgba(0,0,0,.15); animation: pop .35s cubic-bezier(.3,1.6,.6,1); }
+.modale .prof-avatar { width: 90px; height: 90px; margin: 0 auto 6px; }
+.modale h3 { margin: 4px 0 8px; font-size: 21px; font-weight: 900; }
+.modale .but { text-align: left; }
+.points { display: flex; justify-content: center; gap: 6px; margin: 10px 0 0; }
+.points span { width: 9px; height: 9px; border-radius: 50%; background: var(--bordure); }
+.points span.on { background: var(--accent); width: 22px; border-radius: 6px; }
+.salle-geante { font-size: 70px; }
+
+.grille-outils { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.outil { background: #fff; border: 2px solid var(--bordure); border-radius: 20px; padding: 16px 12px; box-shadow: 0 4px 0 var(--bordure); text-align: left; cursor: pointer; font-family: inherit; color: var(--texte); display: flex; flex-direction: column; gap: 4px; }
+.outil-emoji { font-size: 32px; }
+.outil b { font-size: 16px; }
+.outil small { color: var(--texte-doux); font-weight: 600; font-size: 12px; }
+
+.salles { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.salle-etape { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 14px; background: var(--bg-carte-2); }
+.salle-etape .salle-emoji { font-size: 26px; width: 34px; text-align: center; }
+.salle-etape b { flex: 1; }
+.salle-etape small { color: var(--texte-doux); font-weight: 700; font-size: 12px; }
+.salle-etape.ici { background: var(--jaune); box-shadow: 0 4px 0 var(--jaune-fonce); }
+.salle-etape.ici small { color: #5a4500; }
+.salle-etape.faite { opacity: .7; }
+.affiche { margin-bottom: 12px; }
+.affiche img { width: 100%; height: auto; border-radius: 18px; box-shadow: 0 6px 0 rgba(0,0,0,.15); display: block; }
+.affiches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.affiche-mini { padding: 0; border: none; background: none; cursor: pointer; }
+.affiche-mini img { width: 100%; height: auto; border-radius: 8px; display: block; }

@@ -11,7 +11,7 @@
   <meta name="apple-mobile-web-app-title" content="Guitare" />
   <link rel="apple-touch-icon" href="icon.svg" />
   <link rel="icon" href="icon.svg" />
-  <link rel="stylesheet" href="style.css?v=12" />
+  <link rel="stylesheet" href="style.css?v=13" />
 </head>
 <body>
   <header>
@@ -20,19 +20,17 @@
   </header>
 
   <nav id="tabs">
-    <button data-vue="jouer" class="actif">🎸 Jouer</button>
-    <button data-vue="morceaux">Morceaux</button>
-    <button data-vue="progres">Progrès</button>
-    <button data-vue="aujourdhui">Exercices</button>
-    <button data-vue="apprendre">Méthode</button>
-    <button data-vue="partition">Partition</button>
-    <button data-vue="metronome">Métro</button>
+    <button data-vue="jouer" class="actif">🏠 Aujourd'hui</button>
+    <button data-vue="morceaux">🎸 Morceau</button>
+    <button data-vue="progres">🎤 Tournée</button>
+    <button data-vue="outils" class="outils-btn" aria-label="Boîte à outils">🧰</button>
   </nav>
 
   <main>
     <section id="vue-jouer" class="vue actif"></section>
     <section id="vue-morceaux" class="vue"></section>
     <section id="vue-progres" class="vue"></section>
+    <section id="vue-outils" class="vue"></section>
     <section id="vue-aujourdhui" class="vue"></section>
     <section id="vue-apprendre" class="vue"></section>
     <section id="vue-morceau" class="vue"></section>
@@ -50,8 +48,9 @@
 
   <div id="parking" hidden></div>
 
-  <script src="data.js?v=12"></script>
-  <script src="app.js?v=12"></script>
-  <script src="prof.js?v=12"></script>
+  <script src="data.js?v=13"></script>
+  <script src="app.js?v=13"></script>
+  <script src="jeu.js?v=13"></script>
+  <script src="prof.js?v=13"></script>
 </body>
 </html>
