@@ -47,7 +47,8 @@ const DB = (() => {
 // ---------- État (progression) ----------
 // prog[morceauId] = { piste, paliers: {idxSection: nbPaliersValidés} }
 const Etat = {
-  get() { return Object.assign({ actif: null, prog: {}, xp: 0, jours: [], seances: 0, derniereSeance: '' }, LS.get('prof-etat', {})); },
+  get() { return Object.assign({ actif: null, prog: {}, xp: 0, jours: [], seances: 0, derniereSeance: '',
+      seancesJours: [], paliersJour: {}, concerts: [], bonusMissions: '', bonusRetour: '' }, LS.get('prof-etat', {})); },
   set(e) { LS.set('prof-etat', e); }
 };
 const jourIso = (d = new Date()) => {
@@ -63,9 +64,11 @@ function marquerJour(e) {
 
 function gagnerXp(n) {
   const e = Etat.get();
+  const double = e.bonusRetour === jourIso();
+  if (double) n *= 2;
   e.xp += n; marquerJour(e); Etat.set(e);
   Seance.xp += n;
-  toast(`+${n} XP`);
+  toast(`+${n} XP${double ? ' (×2 bonus retour)' : ''}`);
 }
 
 const TITRES = ['Gratteur du dimanche', 'Apprenti riffeur', 'Riffeur', 'Bluesman en herbe', 'Bluesman',
@@ -169,15 +172,17 @@ function pctMorceau(prog, plan) {
 }
 
 // Prochaine section à travailler : la première section "originale" pas encore enchaînée.
+// (respecte les chapitres : on ne passe au chapitre suivant qu'après son boss)
 function sectionDuJour(prog, plan) {
-  const idx = plan.sections.findIndex((s, i) => s.dupDe === undefined && palierSection(prog, plan, i) < NB_PALIERS);
-  return idx < 0 ? null : idx;
+  const et = prochaineEtape(prog, plan);
+  return et.type === 'section' ? et.idx : null;
 }
 
 // ---------- Lecteur de partition du prof (instance alphaTab dédiée) ----------
 const ProfAT = (() => {
   let api = null, wrap = null, morceauId = null, piste = 0, score = null;
   let loops = 0, lastTick = 0, accel = null, onLoop = null, joue = false;
+  const hooks = { boucle: null, fin: null }; // rappels externes (guidage, concert)
 
   function conteneur() {
     if (wrap) return wrap;
@@ -211,6 +216,7 @@ const ProfAT = (() => {
       api.updateSettings();
     }
     api.playerStateChanged.on(e => { joue = e.state === 1; majBoutonsLecture(); });
+    api.playerFinished.on(() => { if (hooks.fin) hooks.fin(); });
     api.playerPositionChanged.on(e => {
       if (e.currentTick + 50 < lastTick) { loops++; if (onLoop) onLoop(loops); }
       lastTick = e.currentTick;
@@ -267,7 +273,7 @@ const ProfAT = (() => {
     r.startTick = tc.masterBars[from].start;
     r.endTick = tc.masterBars[to].end;
     api.playbackRange = r;
-    api.isLooping = true;
+    api.isLooping = opts.boucle !== false;
     api.countInVolume = opts.decompte === false ? 0 : 1;
     api.metronomeVolume = opts.clic ? 1 : 0;
     loops = 0; lastTick = 0;
@@ -280,6 +286,7 @@ const ProfAT = (() => {
       }
       const c = document.getElementById('compteur-boucles');
       if (c) c.textContent = n;
+      if (hooks.boucle) hooks.boucle(n);
     };
     majVitesseAffichee();
     api.stop();
@@ -291,7 +298,8 @@ const ProfAT = (() => {
   function setVitesse(v) { if (api) { api.playbackSpeed = v; accel = null; majVitesseAffichee(); } }
 
   return {
-    placer, garer, charger, afficher, son, boucle, stop, setClic, setVitesse,
+    placer, garer, charger, afficher, son, boucle, stop, setClic, setVitesse, hooks,
+    get boucles() { return loops; },
     get joue() { return joue; }, get vitesse() { return api ? api.playbackSpeed : 1; },
     get score() { return score; }
   };
@@ -402,30 +410,84 @@ function anneau(pct) {
 }
 
 // Chemin de niveaux façon carte de jeu. debut/fin : fenêtre d'indices à afficher.
+// Chemin de niveaux façon carte de jeu : sections, boss à la fin de chaque chapitre, puis le concert.
+// debut/fin : fenêtre d'indices de sections à afficher.
 function cheminHtml(plan, prog, debut = 0, fin = plan.sections.length - 1) {
-  const jour = sectionDuJour(prog, plan);
+  const et = prochaineEtape(prog, plan);
+  const jour = et.type === 'section' ? et.idx : null;
+  const battus = prog.boss || [];
   const decal = [0, 46, 66, 46, 0, -46, -66, -46];
-  let html = '<div class="chemin">', k = 0, chap = null, nbOrig = 0;
-  for (let i = 0; i <= fin && i < plan.sections.length; i++) {
-    const s = plan.sections[i];
-    const dup = s.dupDe !== undefined;
-    if (!dup) nbOrig++;
-    if (i < debut) continue;
-    const nouveauChap = s.section ? s.section !== chap : (!dup && (nbOrig - 1) % 6 === 0 && i !== debut);
-    if (s.section) chap = s.section;
-    if (nouveauChap) html += `<div class="chemin-chapitre"><span>${esc(s.section || 'Étape ' + (Math.floor((nbOrig - 1) / 6) + 1))}</span></div>`;
-    const p = palierSection(prog, plan, i);
-    const etat = dup ? 'dup' : i === jour ? 'jour' : p >= NB_PALIERS ? 'acquis' : p > 0 ? 'encours' : '';
-    const icone = dup ? '↺' : i === jour ? '▶' : p >= NB_PALIERS ? '★' : p > 0 ? '🎸' : (i + 1);
-    html += `<button class="noeud2 ${etat}" data-travail="${i}" style="transform:translateX(${decal[k++ % decal.length]}px)">
-      ${i === jour ? '<span class="bulle-go">C\'EST ICI !</span>' : ''}
-      ${!dup && p > 0 && i !== jour ? `<span class="etoiles">${etoiles(p)}</span>` : ''}
-      <span class="rond">${icone}</span>
-      <span class="etiq">${esc(s.nom)}<small>${dup ? 'déjà appris' : p >= NB_PALIERS ? 'acquis' : (p > 0 || i === jour) ? PALIERS[Math.min(p, NB_PALIERS - 1)].nom : 'à venir'}</small></span>
-    </button>`;
+  let html = '<div class="chemin">', k = 0, verrou = false;
+  const x = () => `transform:translateX(${decal[k++ % decal.length]}px)`;
+  for (const c of chapitres(plan)) {
+    const visibles = c.idx.filter(i => i >= debut && i <= fin);
+    if (visibles.length) {
+      html += `<div class="chemin-chapitre"><span>${esc(c.nom)}</span></div>`;
+      visibles.forEach(i => {
+        const s = plan.sections[i];
+        const dup = s.dupDe !== undefined;
+        const p = palierSection(prog, plan, i);
+        const etat = dup ? 'dup' : i === jour ? 'jour' : p >= NB_PALIERS ? 'acquis' : p > 0 ? 'encours' : verrou ? 'verrou' : '';
+        const icone = dup ? '↺' : i === jour ? '▶' : p >= NB_PALIERS ? '★' : p > 0 ? '🎸' : verrou ? '🔒' : (i + 1);
+        html += `<button class="noeud2 ${etat}" data-travail="${i}" style="${x()}">
+          ${i === jour ? '<span class="bulle-go">C\'EST ICI !</span>' : ''}
+          ${!dup && p > 0 && i !== jour ? `<span class="etoiles">${etoiles(p)}</span>` : ''}
+          <span class="rond">${icone}</span>
+          <span class="etiq">${esc(s.nom)}<small>${dup ? 'déjà appris' : p >= NB_PALIERS ? 'acquis' : (p > 0 || i === jour) ? PALIERS[Math.min(p, NB_PALIERS - 1)].nom : 'à venir'}</small></span>
+        </button>`;
+      });
+      if (c.idx[c.idx.length - 1] <= fin) {
+        const battu = battus.includes(c.num);
+        const pret = !battu && et.type === 'boss' && et.chap.num === c.num;
+        html += `<button class="noeud2 boss ${battu ? 'battu' : pret ? 'jour' : ''}" data-boss="${c.num}" style="${x()}">
+          ${pret ? '<span class="bulle-go">LE BOSS !</span>' : ''}
+          <span class="rond">${battu ? '🏆' : '👹'}</span>
+          <span class="etiq">Boss · ${esc(c.nom)}<small>${battu ? 'battu' : pret ? 'prêt' : 'tout enchaîner'}</small></span>
+        </button>`;
+      }
+    }
+    if (!battus.includes(c.num)) verrou = true;
   }
-  if (fin >= plan.sections.length - 1) html += '<div class="chemin-fin">🏆</div>';
+  if (fin >= plan.sections.length - 1) {
+    const etatC = prog.concert ? 'battu' : et.type === 'concert' ? 'jour' : '';
+    html += `<button class="noeud2 concert ${etatC}" data-concert="1" style="transform:none">
+      ${et.type === 'concert' ? '<span class="bulle-go">TON CONCERT !</span>' : ''}
+      <span class="rond">🎤</span><span class="etiq">Le concert<small>le morceau en entier</small></span></button>`;
+  }
   return html + '</div>';
+}
+
+// Branche les clics d'un chemin (section, boss, concert) pour le morceau id.
+function brancherChemin(cont, id, plan) {
+  const activer = async () => {
+    const e = Etat.get();
+    if (e.actif !== id) { e.actif = id; Etat.set(e); morceauCourant = null; planCourant = null; }
+    await chargerMorceauActif();
+  };
+  const prog = () => Etat.get().prog[id] || { paliers: {} };
+  cont.querySelectorAll('.chemin [data-travail]').forEach(b => b.addEventListener('click', async () => {
+    await activer();
+    const i = parseInt(b.dataset.travail, 10);
+    const sec = plan.sections[i];
+    const ref = sec.dupDe !== undefined ? sec.dupDe : i;
+    lancerSeance(ref, ref !== sectionDuJour(prog(), plan), 2);
+    allerOnglet('jouer');
+  }));
+  cont.querySelectorAll('.chemin [data-boss]').forEach(b => b.addEventListener('click', async () => {
+    await activer();
+    const num = parseInt(b.dataset.boss, 10);
+    const c = chapitres(plan).find(x => x.num === num);
+    if (c && c.orig.some(i => palierSection(prog(), plan, i) < NB_PALIERS)) {
+      toast('👹 Le boss se débloque quand toutes les sections du chapitre sont acquises.'); return;
+    }
+    lancerBoss(num, true); allerOnglet('jouer');
+  }));
+  cont.querySelectorAll('.chemin [data-concert]').forEach(b => b.addEventListener('click', async () => {
+    await activer();
+    const et = prochaineEtape(prog(), plan);
+    if (et.type !== 'concert' && et.type !== 'fini') { toast('🎤 Le concert se débloque quand tous les boss sont battus. En attendant : « Juste jouer ».'); return; }
+    lancerScene('concert'); allerOnglet('jouer');
+  }));
 }
 
 // ---------- La voix du prof ----------
@@ -469,7 +531,8 @@ function blocEchauffement(section) {
 }
 
 // ---------- Séance guidée ----------
-const Seance = { etape: 0, sectionIdx: null, libre: false, xp: 0, debut: 0, ratés: 0, palierFait: false };
+// mode : 'lecon' (séance complète), 'express' (2 min), 'boss', 'concert', 'libre' (juste jouer)
+const Seance = { etape: 0, sectionIdx: null, libre: false, xp: 0, debut: 0, ratés: 0, palierFait: false, mode: 'lecon', bossNum: null };
 let morceauCourant = null, planCourant = null; // morceau actif chargé + son plan
 let chrono = null;
 
@@ -505,78 +568,132 @@ function stepper() {
 
 async function renderJouer() {
   ProfAT.garer();
+  ProfAT.hooks.boucle = null; ProfAT.hooks.fin = null;
   const el = document.getElementById('vue-jouer');
   const m = await chargerMorceauActif();
   const e = Etat.get();
   if (Seance.etape === 0) return renderAccueil(el, m, e);
   if (Seance.etape === 1) return renderEchauffement(el);
-  if (Seance.etape === 2) return renderSection(el);
+  if (Seance.etape === 2) return Seance.mode === 'boss' ? renderBoss(el) : renderSection(el);
   if (Seance.etape === 3) return renderRecompense(el);
+  if (Seance.etape === 5) return renderScene(el);
   return renderFin(el);
 }
 
-function renderAccueil(el, m, e) {
-  const niv = niveauJoueur(e.xp);
-  let html = `
-    <div class="carte prof-bulle">
-      ${avatar()}
-      <p>${messageAccueil(e)}</p>
-    </div>`;
+async function renderAccueil(el, m, e) {
+  const retour = activerBonusRetour(e);
+  e = Etat.get();
+  const recs = await DB.all('enregistrements').catch(() => []);
+  const st = await statsTournee();
+  const ser = serie(e);
+  let html = '';
   if (!m || !planCourant || !planCourant.sections.length) {
-    html += `
-      <div class="carte">
+    el.innerHTML = `
+      <div class="carte prof-bulle">${avatar()}<p>${messageAccueil(e)}</p></div>
+      <div class="carte hero">
+        <div class="boss-tete">🎸</div>
         <h3>Choisis ton morceau</h3>
-        <p class="but">Importe le fichier Guitar Pro du morceau que tu veux vraiment jouer. Je le découpe en sections et je te fais monter dessus palier par palier, jusqu'au morceau complet.</p>
-        <button class="btn valider" id="go-morceaux">Choisir mon morceau</button>
+        <p class="but">Le but : jouer un vrai morceau EN ENTIER. Importe le fichier Guitar Pro de celui qui te fait envie. Je le découpe en étapes et je te guide jusqu'au concert final.</p>
+        <button class="btn valider gros" id="go-morceaux">Choisir mon morceau</button>
       </div>`;
-    el.innerHTML = html;
     el.querySelector('#go-morceaux').addEventListener('click', () => allerOnglet('morceaux'));
     return;
   }
   const prog = e.prog[m.id] || { paliers: {} };
   const pct = pctMorceau(prog, planCourant);
-  const idx = sectionDuJour(prog, planCourant);
-  const s = idx !== null ? planCourant.sections[idx] : null;
-  const p = s ? palierSection(prog, planCourant, idx) : 0;
+  const et = prochaineEtape(prog, planCourant);
+  const chaps = chapitres(planCourant);
+  // Ce que Médi annonce + le programme de la leçon
+  let annonce, etapes, bouton, action;
+  if (et.type === 'section') {
+    const s = planCourant.sections[et.idx];
+    const p = palierSection(prog, planCourant, et.idx);
+    const { pourquoi } = blocEchauffement(s);
+    annonce = `Aujourd'hui on bosse <b>${esc(s.nom)}</b>, palier <b>${PALIERS[p].nom}</b>.` + (pourquoi ? ` Il y a du ${pourquoi.toLowerCase()} dedans : on chauffe ça d'abord.` : '');
+    etapes = [['🔥', 'Échauffement' + (pourquoi ? ' ' + pourquoi.toLowerCase() : ''), '3 min'], ['🎸', `${s.nom} · ${PALIERS[p].nom}`, '8 min'], ['🎉', 'Récompense : joue avec le groupe', '4 min']];
+    bouton = '▶ Commencer la leçon'; action = () => lancerSeance(et.idx, false, 1, 'lecon');
+  } else if (et.type === 'boss') {
+    annonce = `Tu as monté toutes les sections de <b>${esc(et.chap.nom)}</b>. Aujourd'hui : <b>le boss</b> ! Tout enchaîner sans t'arrêter.`;
+    etapes = [['🔥', 'Échauffement', '3 min'], ['👹', `Boss · ${et.chap.nom}`, '8 min'], ['🎉', 'Récompense : joue avec le groupe', '4 min']];
+    bouton = '▶ Affronter le boss'; action = () => lancerBoss(et.chap.num, false);
+  } else if (et.type === 'concert') {
+    annonce = `Toutes les étapes sont faites. <b>Ton concert est prêt</b> : ${esc(m.titre)} en entier, avec le groupe. C'est le moment.`;
+    etapes = [['🎤', `Concert · ${m.titre} en entier`, '5 min']];
+    bouton = '🎤 Monter sur scène'; action = () => lancerScene('concert');
+  } else {
+    annonce = `${esc(m.titre)} est dans ta poche, concert compris 🏆. Choisis ton prochain morceau, ou rejoue celui-ci pour le plaisir.`;
+    etapes = [];
+    bouton = 'Choisir mon prochain morceau'; action = () => allerOnglet('morceaux');
+  }
+  const ms = missionsDuJour(e, recs);
   html += `
-    <div class="carte hero morceau-actif">
-      <div class="meta">Ton morceau</div>
-      <h3>${esc(m.titre)}</h3><span class="artiste">${esc(m.artiste)}</span>
-      ${anneau(pct)}
-      ${s ? `<div class="au-programme">Au programme : <b>${esc(s.nom)}</b> · palier ${p + 1}/${NB_PALIERS} <b>${PALIERS[p].nom}</b></div>`
-          : `<div class="au-programme">🏆 Morceau terminé à 100 % ! Choisis le suivant, ou rejoue-le en entier pour le plaisir.</div>`}
-      <button class="btn valider gros" id="go-seance">▶ Jouer · 15 min</button>
-      <div class="actions-exo">
-        <button class="btn ghost" id="go-direct">Direct au morceau</button>
-        <button class="btn ghost" id="go-changer">Changer</button>
+    <div class="carte prof-bulle">${avatar()}<p>${messageAccueil(e)}<br>${annonce}</p></div>
+    ${retour ? '<div class="bandeau-bonus">🎁 Bonus de retour : tes XP sont doublés aujourd\'hui !</div>' : ''}
+    <div class="carte lecon">
+      <div class="objectif">🎯 Objectif : jouer <b>${esc(m.titre)}</b> en entier</div>
+      <div class="lecon-tete"><h3>Ta leçon du jour</h3>${etapes.length ? `<span class="chrono">${etapes.reduce((a, x) => a + parseInt(x[2], 10), 0)} min</span>` : ''}</div>
+      ${etapes.map((x, i) => `<div class="lecon-etape"><span class="num-etape">${i + 1}</span><span class="em">${x[0]}</span><span class="txt">${esc(x[1])}</span><span class="duree">${x[2]}</span></div>`).join('')}
+      <button class="btn valider gros guide" id="go-lecon">${bouton}</button>
+      <button class="lien" id="go-autre">Pas le temps ou envie d'autre chose ?</button>
+      <div class="autre" id="autre" hidden>
+        ${et.type === 'section' ? '<button class="choix" data-choix="express"><b>⚡ J\'ai 2 minutes</b><small>Mission express : juste ta section. Ça compte comme un jour joué.</small></button>' : ''}
+        <button class="choix" data-choix="libre"><b>🎸 Juste jouer</b><small>Le morceau en entier avec le groupe, pour le plaisir.</small></button>
+        <button class="choix" data-choix="route"><b>🎯 Bosser une partie précise</b><small>Choisis n'importe quelle section sur ta route.</small></button>
+        <button class="choix" data-choix="changer"><b>🔄 Changer de morceau</b><small>Ta progression est gardée.</small></button>
       </div>
     </div>
-    <div class="carte mini-stats">
-      <div><b>Niv. ${niv.n}</b><span>${niv.titre}</span></div>
-      <div><b>${semaineJouee(e)}/5</b><span>jours cette semaine</span></div>
-      <div><b>${e.xp}</b><span>XP</span></div>
+    <div class="carte hero morceau-actif">
+      <div class="tournee-ligne"><span>${st.salle.emoji} <b>${st.salle.nom}</b></span>${ser.n >= 2 ? `<span class="serie">🔥 ${ser.n} jours</span>` : ''}</div>
+      <h3>${esc(m.titre)}</h3><span class="artiste">${esc(m.artiste)}</span>
+      ${anneau(pct)}
+      <div class="astuce">${chaps.length} chapitre${chaps.length > 1 ? 's' : ''} · ${planCourant.uniques} sections · puis le concert 🎤</div>
     </div>
-    ${idx !== null ? `<div class="carte"><h3>Ta route</h3>${cheminHtml(planCourant, prog, Math.max(0, idx - 1), Math.min(planCourant.sections.length - 1, idx + 4))}</div>` : ''}`;
+    ${missionsHtml(ms)}
+    <div class="carte"><h3>Ta route jusqu'au concert</h3>${cheminAutour(planCourant, prog, et)}</div>`;
   el.innerHTML = html;
-  el.querySelector('#go-seance').addEventListener('click', () => lancerSeance(idx, false, 1));
-  el.querySelector('#go-direct').addEventListener('click', () => lancerSeance(idx, false, 2));
-  el.querySelector('#go-changer').addEventListener('click', () => allerOnglet('morceaux'));
-  el.querySelectorAll('.chemin [data-travail]').forEach(b => b.addEventListener('click', () => {
-    const i = parseInt(b.dataset.travail, 10);
-    const sec = planCourant.sections[i];
-    lancerSeance(sec.dupDe !== undefined ? sec.dupDe : i, i !== idx, 2);
+  el.querySelector('#go-lecon').addEventListener('click', action);
+  el.querySelector('#go-autre').addEventListener('click', () => { const a = el.querySelector('#autre'); a.hidden = !a.hidden; });
+  el.querySelectorAll('[data-choix]').forEach(b => b.addEventListener('click', () => {
+    const c = b.dataset.choix;
+    if (c === 'express') lancerSeance(et.idx, false, 2, 'express');
+    if (c === 'libre') lancerScene('libre');
+    if (c === 'route') { Seance.ouvert = m.id; allerOnglet('morceaux'); }
+    if (c === 'changer') allerOnglet('morceaux');
   }));
+  brancherChemin(el, m.id, planCourant);
+  verifierBonusMissions(ms);
+  verifierNouvelleSalle(st);
 }
 
-function lancerSeance(idx, libre, etape) {
-  Object.assign(Seance, { etape, sectionIdx: idx, libre, xp: 0, debut: Date.now(), ratés: 0, palierFait: false, echauffe: false });
+// Fenêtre de route autour de l'étape en cours.
+function cheminAutour(plan, prog, et) {
+  const n = plan.sections.length;
+  let centre = et.type === 'section' ? et.idx : et.type === 'boss' ? et.chap.idx[et.chap.idx.length - 1] : n - 1;
+  return cheminHtml(plan, prog, Math.max(0, centre - 1), Math.min(n - 1, centre + 4));
+}
+
+function lancerBoss(num, libre) {
+  Object.assign(Seance, { etape: libre ? 2 : 1, sectionIdx: null, libre, xp: 0, debut: Date.now(), ratés: 0, palierFait: false, echauffe: false, mode: 'boss', bossNum: num });
+  garderEcran(true); renderJouer(); window.scrollTo(0, 0);
+}
+function lancerScene(mode) {
+  Object.assign(Seance, { etape: 5, mode, libre: true, xp: 0, debut: Date.now() });
+  garderEcran(true); renderJouer(); window.scrollTo(0, 0);
+}
+
+function lancerSeance(idx, libre, etape, mode = 'lecon') {
+  Object.assign(Seance, { etape, sectionIdx: idx, libre, xp: 0, debut: Date.now(), ratés: 0, palierFait: false, echauffe: false, mode, bossNum: null });
   garderEcran(true);
   renderJouer();
   window.scrollTo(0, 0);
 }
 
 function renderEchauffement(el) {
-  const s = planCourant && Seance.sectionIdx !== null ? planCourant.sections[Seance.sectionIdx] : null;
+  let s = planCourant && Seance.sectionIdx !== null ? planCourant.sections[Seance.sectionIdx] : null;
+  if (!s && Seance.mode === 'boss' && planCourant) {
+    const c = chapitres(planCourant).find(x => x.num === Seance.bossNum);
+    if (c) s = planCourant.sections[c.orig[0] !== undefined ? c.orig[0] : c.idx[0]];
+  }
   const { bloc, pourquoi } = blocEchauffement(s);
   const nb = bloc.niveaux.length;
   const lvl = Math.max(0, Math.min(LS.get('niveau-' + bloc.id, 0), nb - 1));
@@ -598,7 +715,7 @@ function renderEchauffement(el) {
       </div>
       ${lvl < nb - 1 ? `<button class="btn ghost" id="ech-monter">Trop facile → niveau ${lvl + 2}</button>` : ''}
     </div>
-    <button class="btn valider gros" id="ech-suivant">C'est chaud, on passe au morceau →</button>`;
+    <button class="btn valider gros" id="ech-suivant">${Seance.mode === 'boss' ? "C'est chaud, place au boss →" : "C'est chaud, on passe au morceau →"}</button>`;
   demarrerChrono(3);
   const a = el.querySelector('#ech-audio');
   if (a) a.addEventListener('click', () => AudioPlayer.toggle(n.audio, a));
@@ -628,40 +745,55 @@ async function renderSection(el) {
   const enchaine = P.enchaine && prec;
   const from = enchaine ? prec.from : s.from;
   const tempoDisque = Math.round(s.tempos[2]);
+  const express = Seance.mode === 'express';
   el.innerHTML = `
-    ${Seance.libre ? '' : stepper()}
+    ${express ? '<div class="bandeau-express">⚡ Mission express · 2 minutes</div>' : (Seance.libre ? '' : stepper())}
     <div class="carte">
-      <div class="tete-etape"><h3>${esc(s.nom)}</h3><span id="chrono" class="chrono">0:00 / 8:00</span></div>
-      <div class="meta">Mesures ${s.from + 1}-${s.to + 1} · ${s.type} · ${etoiles(palierSection(prog, planCourant, idx))}</div>
+      <div class="tete-etape"><h3>${esc(s.nom)}</h3><span id="chrono" class="chrono">0:00 / ${express ? 2 : 8}:00</span></div>
       <div class="paliers">${PALIERS.map((x, i) => `<span class="${i < p ? 'fait' : i === p ? 'actif' : ''}" title="${x.nom}">${i < p ? '✓' : i + 1}</span>`).join('')}</div>
-      <div class="palier-nom">Palier ${p + 1} · <b>${P.nom}</b>${enchaine ? ` (avec « ${esc(prec.nom)} »)` : ''}</div>
+      <div class="palier-nom">Palier ${p + 1}/${NB_PALIERS} · <b>${P.nom}</b>${enchaine ? ` (avec « ${esc(prec.nom)} »)` : ''}</div>
       <p class="but">${P.but}</p>
-      ${s.tags.length ? `<div>${s.tags.map(t => `<span class="pill duree">${esc(t)}</span>`).join(' ')}</div>` : ''}
-      ${s.accords.length ? `<div class="accords-section">${s.accords.map(c => `<span class="accord-chip">${esc(c.nom)}<small>${c.dia}</small></span>`).join('')}</div>` : ''}
     </div>
     <div class="carte lecteur">
+      <div class="coach" id="coach"></div>
       <button class="btn ecouter gros" id="btn-boucle">▶ Lancer la boucle</button>
       <div class="lecteur-infos">
         <span>Vitesse <b id="vitesse-actuelle">${Math.round(vitesse * 100)} %</b> <small>(${Math.round(tempoDisque * vitesse)} bpm)</small></span>
         <span>Boucles <b id="compteur-boucles">0</b></span>
       </div>
-      <div class="seg" id="seg-son">${Object.keys(SON_LABEL).map(k => `<button data-son="${k}" class="${k === P.son ? 'actif' : ''}">${SON_LABEL[k]}</button>`).join('')}</div>
-      <div class="seg" id="seg-vit">${[-0.1, -0.05, 0.05].map(d => `<button data-dv="${d}">${d > 0 ? '+' : '−'}${Math.abs(d * 100)} %</button>`).join('')}<button data-accel="1">🚀 Accélérateur</button></div>
-      <label class="astuce"><input type="checkbox" id="chk-clic"> Clic du métronome pendant la lecture</label>
-      <p class="astuce">${esc(conseilSansTempo(s.coaching))}</p>
+      <button class="btn valider gros" id="btn-ok">${P.ok}</button>
+      <button class="btn ghost" id="btn-pas-encore">Pas encore</button>
+      <details class="reglages"><summary>⚙️ Réglages (son, vitesse, accélérateur, micro…)</summary>
+        <div class="label">Ce que tu entends</div>
+        <div class="seg" id="seg-son">${Object.keys(SON_LABEL).map(k => `<button data-son="${k}" class="${k === P.son ? 'actif' : ''}">${SON_LABEL[k]}</button>`).join('')}</div>
+        <div class="label">Vitesse</div>
+        <div class="seg" id="seg-vit">${[-0.1, -0.05, 0.05].map(d => `<button data-dv="${d}">${d > 0 ? '+' : '−'}${Math.abs(d * 100)} %</button>`).join('')}<button data-accel="1">🚀 Accélérateur</button></div>
+        <label class="astuce"><input type="checkbox" id="chk-clic"> Clic du métronome pendant la lecture</label>
+        <button class="btn ghost" id="btn-rec">🎙 M'enregistrer</button>
+        <button class="btn ghost" id="btn-trop-facile">Trop facile, je saute 2 paliers ⏭</button>
+        ${s.tags.length ? `<div class="label">Dans cette section</div><div>${s.tags.map(t => `<span class="pill duree">${esc(t)}</span>`).join(' ')}</div>` : ''}
+        ${s.accords.length ? `<div class="accords-section">${s.accords.map(c => `<span class="accord-chip">${esc(c.nom)}<small>${c.dia}</small></span>`).join('')}</div>` : ''}
+        <p class="astuce">Mesures ${s.from + 1}-${s.to + 1} · ${s.type}. ${esc(conseilSansTempo(s.coaching))}</p>
+      </details>
     </div>
     <div id="place-partition" class="carte partition-carte"><div class="astuce" id="pt-etat">Chargement de la partition…</div></div>
-    <div class="carte">
-      <button class="btn valider gros" id="btn-ok">${P.ok}</button>
-      <div class="actions-exo">
-        <button class="btn ghost" id="btn-pas-encore">Pas encore</button>
-        <button class="btn ghost" id="btn-trop-facile">Trop facile ⏭</button>
-      </div>
-      <div class="actions-exo"><button class="btn ghost" id="btn-rec">🎙 M'enregistrer</button></div>
-      ${Seance.libre ? '' : `<button class="btn ghost" id="btn-suite">${Seance.palierFait ? 'Passer à la récompense →' : 'Finir pour aujourd\'hui →'}</button>`}
-      ${Seance.libre ? `<button class="btn ghost" id="btn-retour">← Retour au parcours</button>` : ''}
-    </div>`;
-  demarrerChrono(8);
+    ${express ? `<button class="btn valider" id="btn-suite">Terminer ma mission ✓</button>`
+      : Seance.libre ? `<button class="btn ghost" id="btn-retour">← Retour à la route</button>`
+      : `<button class="btn ghost" id="btn-suite">${Seance.palierFait ? 'Passer à la récompense →' : 'Finir pour aujourd\'hui →'}</button>`}`;
+  demarrerChrono(express ? 2 : 8);
+
+  // Guidage : une consigne à la fois, le bouton concerné clignote.
+  const cibleBoucles = p === 0 ? 2 : 3;
+  const coach = (html, cible) => {
+    const c = document.getElementById('coach'); if (c) c.innerHTML = html;
+    el.querySelectorAll('.guide').forEach(x => x.classList.remove('guide'));
+    const t = cible && document.getElementById(cible); if (t) t.classList.add('guide');
+  };
+  coach(p === 0 ? "👉 Appuie sur ▶ et <b>écoute</b> la section en suivant le curseur sur la tab." : "👉 Appuie sur ▶ et <b>joue avec la boucle</b>. Un décompte, puis c'est parti.", 'btn-boucle');
+  ProfAT.hooks.boucle = n => {
+    if (n < cibleBoucles) coach(p === 0 ? `👂 Encore une écoute… (${n}/${cibleBoucles})` : `🎸 Continue, vise ${cibleBoucles} boucles propres d'affilée (${n}/${cibleBoucles}).`);
+    else coach(`✅ Si c'est bon, appuie sur <b>« ${P.ok} »</b>. Sinon <b>« Pas encore »</b>, je ralentis.`, 'btn-ok');
+  };
 
   // Partition de la section
   ProfAT.placer(el.querySelector('#place-partition'));
@@ -676,7 +808,11 @@ async function renderSection(el) {
 
   let sonMode = P.son;
   const lancer = (opts = {}) => ProfAT.boucle(from, s.to, opts.depart || vitesse, { clic: document.getElementById('chk-clic').checked, accelCible: opts.accelCible });
-  el.querySelector('#btn-boucle').addEventListener('click', () => { ProfAT.joue ? ProfAT.stop() : lancer(); });
+  el.querySelector('#btn-boucle').addEventListener('click', () => {
+    if (ProfAT.joue) return ProfAT.stop();
+    lancer();
+    coach(p === 0 ? '👂 Écoute en suivant le curseur rouge…' : `🎸 À toi ! Vise ${cibleBoucles} boucles propres d'affilée.`);
+  });
   el.querySelectorAll('#seg-son button').forEach(b => b.addEventListener('click', () => {
     sonMode = b.dataset.son; ProfAT.son(sonMode);
     el.querySelectorAll('#seg-son button').forEach(x => x.classList.toggle('actif', x === b));
@@ -698,15 +834,22 @@ async function renderSection(el) {
     const pr = e2.prog[m.id] || { piste: m.piste, paliers: {} };
     pr.paliers = pr.paliers || {};
     pr.paliers[ref] = Math.min(NB_PALIERS, (pr.paliers[ref] || 0) + nb);
-    e2.prog[m.id] = pr; Etat.set(e2);
+    e2.prog[m.id] = pr;
+    const auj = jourIso(); e2.paliersJour = e2.paliersJour || {}; e2.paliersJour[auj] = (e2.paliersJour[auj] || 0) + nb;
+    Etat.set(e2);
     ProfAT.stop();
     gagnerXp(nb * 20 + (pr.paliers[ref] === NB_PALIERS ? 50 : 0));
     Seance.palierFait = true; Seance.ratés = 0;
     fete(pr.paliers[ref] === NB_PALIERS);
     if (pr.paliers[ref] === NB_PALIERS) {
       toast(`🏆 ${s.nom} : section acquise ! +50 XP bonus`);
-      if (!Seance.libre) Seance.sectionIdx = sectionDuJour(pr, planCourant);
+      if (!Seance.libre) {
+        Seance.sectionIdx = sectionDuJour(pr, planCourant);
+        // Chapitre terminé : le boss arrive (en séance normale, après la récompense)
+        if (Seance.sectionIdx === null && !express) { Seance.etape = 3; }
+      }
     } else toast(pick(MSG_OK, Date.now()));
+    if (express) { terminerExpress(); return; }
     renderJouer();
   };
   el.querySelector('#btn-ok').addEventListener('click', () => valider(1));
@@ -722,9 +865,13 @@ async function renderSection(el) {
   });
   el.querySelector('#btn-rec').addEventListener('click', ev => basculerEnregistrement(ev.currentTarget, m, idx, s, p));
   const suite = el.querySelector('#btn-suite');
-  if (suite) suite.addEventListener('click', () => { ProfAT.stop(); Seance.etape = 3; renderJouer(); window.scrollTo(0, 0); });
+  if (suite) suite.addEventListener('click', () => {
+    ProfAT.stop();
+    if (express) return terminerExpress();
+    Seance.etape = 3; renderJouer(); window.scrollTo(0, 0);
+  });
   const ret = el.querySelector('#btn-retour');
-  if (ret) ret.addEventListener('click', () => { ProfAT.stop(); Seance.etape = 0; Seance.libre = false; garderEcran(false); allerOnglet('morceaux'); });
+  if (ret) ret.addEventListener('click', () => { ProfAT.stop(); Seance.etape = 0; Seance.libre = false; garderEcran(false); renderJouer(); window.scrollTo(0, 0); });
 }
 
 // Le coaching d'origine (onglet Partition) donne ses propres tempos : ici c'est le palier qui
@@ -733,9 +880,18 @@ function conseilSansTempo(txt) {
   return String(txt || '').replace(/(Boucle à|Pose les accords|Mémorise le motif)[\s\S]*?(?=Échauffe-toi|$)/, '').trim();
 }
 
+function terminerExpress() {
+  ProfAT.stop();
+  const e = Etat.get();
+  e.seancesJours = [...new Set([...(e.seancesJours || []), jourIso()])];
+  marquerJour(e); Etat.set(e);
+  gagnerXp(10);
+  Seance.etape = 4; renderJouer(); window.scrollTo(0, 0);
+}
+
 function bulleProf(el, msg) {
   let b = el.querySelector('.bulle-inline');
-  if (!b) { b = document.createElement('div'); b.className = 'carte prof-bulle bulle-inline'; el.querySelector('.lecteur').after(b); }
+  if (!b) { b = document.createElement('div'); b.className = 'carte prof-bulle bulle-inline'; el.querySelector('#coach').after(b); }
   b.innerHTML = `${avatar()}<p>${msg}</p>`;
 }
 
@@ -773,7 +929,9 @@ async function renderRecompense(el) {
   el.querySelector('#btn-boucle').addEventListener('click', () => { ProfAT.joue ? ProfAT.stop() : ProfAT.boucle(0, to, vitesse, {}); });
   el.querySelector('#btn-fin').addEventListener('click', () => {
     ProfAT.stop();
-    const e2 = Etat.get(); e2.seances++; e2.derniereSeance = jourIso(); Etat.set(e2);
+    const e2 = Etat.get(); e2.seances++; e2.derniereSeance = jourIso();
+    e2.seancesJours = [...new Set([...(e2.seancesJours || []), jourIso()])];
+    Etat.set(e2);
     gagnerXp(30);
     Seance.etape = 4; renderJouer(); window.scrollTo(0, 0);
   });
@@ -787,10 +945,14 @@ async function renderFin(el) {
   const mins = Math.max(1, Math.round((Date.now() - Seance.debut) / 60000));
   const recs = await DB.all('enregistrements').catch(() => []);
   const semaineRec = recs.some(r => Date.now() - r.date < 7 * 864e5);
+  const express = Seance.mode === 'express';
+  const ms = missionsDuJour(e, recs);
+  const ser = serie(e);
   el.innerHTML = `
     <div class="carte fin-seance">
       ${avatar('fete')}
-      <h3>Séance terminée !</h3>
+      <h3>${express ? 'Mission express validée !' : 'Séance terminée !'}</h3>
+      ${ser.n >= 2 ? `<div class="serie gros-serie">🔥 ${ser.n} jours de série</div>` : ''}
       <div class="xp-gros">+${Seance.xp} XP</div>
       <p class="but">${mins} min de guitare</p>
       <div class="niveau-joueur"><b>Niveau ${niv.n} · ${niv.titre}</b>
@@ -798,12 +960,14 @@ async function renderFin(el) {
         <div class="astuce">${niv.n >= TITRES.length ? 'Niveau max !' : `Encore ${niv.reste} XP pour le niveau ${niv.n + 1}`}</div></div>
       ${semaine(e)}
     </div>
+    ${missionsHtml(ms)}
     <div class="carte prof-bulle">${avatar()}
-      <p>${pick(["Ce que tu viens de faire compte plus qu'une séance de 2 h une fois par mois. À demain !", "Chaque séance, même courte, grave un peu plus le morceau dans tes doigts. À demain !", "Tu viens de faire ce que 90 % des gens qui se mettent à la guitare ne font pas : revenir. À demain !"], graine())}
-      ${semaineRec ? '' : "<br><br>💡 Pas encore d'enregistrement cette semaine : la prochaine fois, appuie sur « M'enregistrer » pendant ta section. Dans un mois, tu compareras, et tu verras le chemin parcouru."}</p></div>
+      <p>${express ? "2 minutes, et la journée compte. C'est comme ça qu'on ne lâche pas. Demain, une vraie leçon ?" : pick(["Ce que tu viens de faire compte plus qu'une séance de 2 h une fois par mois. À demain !", "Chaque séance, même courte, grave un peu plus le morceau dans tes doigts. À demain !", "Tu viens de faire ce que 90 % des gens qui se mettent à la guitare ne font pas : revenir. À demain !"], graine())}
+      ${express || semaineRec ? '' : "<br><br>💡 Pas encore d'enregistrement cette semaine : la prochaine fois, appuie sur « M'enregistrer » pendant ta section. Dans un mois, tu compareras, et tu verras le chemin parcouru."}</p></div>
     <button class="btn ghost" id="btn-accueil">Retour à l'accueil</button>`;
-  el.querySelector('#btn-accueil').addEventListener('click', () => { Seance.etape = 0; renderJouer(); });
+  el.querySelector('#btn-accueil').addEventListener('click', () => { Seance.etape = 0; Seance.mode = 'lecon'; renderJouer(); });
   fete(true);
+  setTimeout(() => verifierBonusMissions(ms), 1500);
   renderProgres();
 }
 
@@ -915,17 +1079,9 @@ function afficherParcours(id, btn, forcer) {
     const meta = LS.get('prof-meta-' + m.id + '-' + m.piste, null);
     if (!meta) { cont.innerHTML = '<p class="astuce">Analyse manquante, réimporte le fichier.</p>'; return; }
     const prog = Etat.get().prog[m.id] || { paliers: {} };
-        Seance.ouvert = id; btn.textContent = 'Masquer le parcours';
+    Seance.ouvert = id; btn.textContent = 'Masquer le parcours';
     cont.innerHTML = cheminHtml(meta.plan, prog);
-    cont.querySelectorAll('[data-travail]').forEach(b => b.addEventListener('click', async () => {
-      const e2 = Etat.get();
-      if (e2.actif !== id) { e2.actif = id; Etat.set(e2); morceauCourant = null; planCourant = null; }
-      await chargerMorceauActif();
-      const i = parseInt(b.dataset.travail, 10);
-      const sec = meta.plan.sections[i];
-      lancerSeance(sec.dupDe !== undefined ? sec.dupDe : i, true, 2);
-      allerOnglet('jouer');
-    }));
+    brancherChemin(cont, id, meta.plan);
   });
 }
 
@@ -1047,9 +1203,19 @@ async function renderProgres() {
   const niv = niveauJoueur(e.xp);
   const liste = await DB.all('morceaux').catch(() => []);
   const recs = (await DB.all('enregistrements').catch(() => [])).sort((a, b) => a.date - b.date);
+  const st = await statsTournee();
+  const ser = serie(e);
   let html = `
+    <div class="carte tournee">
+      <h3>🎤 Ma tournée</h3>
+      <div class="salles">${SALLES.map((x, i) => `<div class="salle-etape ${i < st.idx ? 'faite' : i === st.idx ? 'ici' : ''}">
+        <span class="salle-emoji">${i <= st.idx ? x.emoji : '🔒'}</span><b>${x.nom}</b><small>${i === st.idx ? 'tu joues ici' : i < st.idx ? 'fait' : x.objectif}</small></div>`).join('')}</div>
+      ${st.suivante ? `<div class="astuce">Prochaine salle : ${st.suivante.emoji} ${st.suivante.nom}, objectif « ${st.suivante.objectif} ».</div>` : ''}
+    </div>
+    ${(e.concerts || []).length ? `<div class="carte"><h3>🖼️ Mes affiches</h3><div class="affiches">${e.concerts.map((c, i) => `<button class="affiche-mini" data-affiche="${i}">${afficheImg(c)}</button>`).join('')}</div><p class="astuce">Touche une affiche pour l'enregistrer.</p></div>` : ''}
     <div class="carte">
       <h3>Niveau ${niv.n} · ${niv.titre}</h3>
+      ${ser.n >= 2 ? `<div class="serie">🔥 Série : ${ser.n} jours${ser.jokers ? ` · ${ser.jokers} joker${ser.jokers > 1 ? 's' : ''} utilisé${ser.jokers > 1 ? 's' : ''} cette semaine` : ''}</div>` : ''}
       <div class="barre"><span style="width:${niv.pct}%"></span></div>
       <div class="pct">${e.xp} XP</div>
       ${semaine(e)}
@@ -1077,8 +1243,11 @@ async function renderProgres() {
       ${g.length > 2 ? `<div class="astuce">+ ${g.length - 2} autre(s) prise(s)</div>` : ''}
     </div>`;
   });
-  html += `</div>`;
+  html += `</div>
+    <button class="btn ghost" id="revoir-visite">Revoir la visite guidée avec Médi</button>`;
   el.innerHTML = html;
+  el.querySelector('#revoir-visite').addEventListener('click', () => lancerVisite(true));
+  el.querySelectorAll('[data-affiche]').forEach(b => b.addEventListener('click', () => telechargerAffiche(e.concerts[parseInt(b.dataset.affiche, 10)])));
   el.querySelectorAll('[data-rec]').forEach(b => b.addEventListener('click', () => {
     const r = recs.find(x => x.id === b.dataset.rec);
     if (!r) return;
@@ -1091,7 +1260,12 @@ async function renderProgres() {
 // ---------- Branchement ----------
 document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => {
   if (b.dataset.vue !== 'jouer') { ProfAT.stop(); }
+  document.body.classList.remove('avec-metro');
+  const r = document.getElementById('retour-outils'); if (r) r.style.display = 'none';
   if (b.dataset.vue === 'progres') renderProgres();
+  if (b.dataset.vue === 'outils') renderOutils();
+  if (b.dataset.vue === 'jouer' && Seance.etape === 0) renderJouer();
+  window.scrollTo(0, 0);
 }));
 
 // Re-découpe les morceaux analysés avec une ancienne version de l'algorithme.
@@ -1116,6 +1290,8 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 
 (async () => {
   await majPlans();
+  renderOutils();
+  lancerVisite();
   renderJouer();
   renderMorceaux();
   renderProgres();

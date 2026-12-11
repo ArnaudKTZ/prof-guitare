@@ -151,3 +151,10 @@
 - Dossier scaffoldé sur le bureau (~/Desktop/prof-guitare) : CLAUDE.md, context/, docs/PLAN.md, git init.
 - Prochaine étape : ouvrir une session Claude Code dans ce dossier et attaquer la Phase 0 (évaluation
   du niveau réel + choix du premier morceau).
+
+## 2026-12-11 · v13 « La Tournée » (lots 1 et 2)
+
+- **Guidage (lot 1)** : 3 onglets (Aujourd'hui, Morceau, Tournée) + 🧰 boîte à outils (Exercices, Méthode, Partition, Métro). L'accueil devient « Ta leçon du jour » : Médi annonce le programme, 3 étapes chronométrées, un seul gros bouton. « Pas le temps ou envie d'autre chose ? » : mission express 2 min (compte comme jour joué), juste jouer, bosser une partie précise, changer de morceau. Section : une consigne à la fois (coach + bouton qui clignote, bascule sur « Je la tiens » après 2-3 boucles), réglages repliés. Visite guidée en 4 écrans au premier lancement (rejouable depuis Tournée).
+- **La Tournée (lot 2)** : le morceau est découpé en chapitres (repères du fichier, sinon 6 sections). Fin de chapitre = **boss** (tout enchaîner à 100 %, guitare coupée). Chapitre suivant débloqué après le boss. Tous les boss battus = **concert final** (morceau entier, sans boucle, applaudissements, affiche PNG téléchargeable). Salles : garage → bar (50 %) → salle de concert (1 morceau fini) → festival (3) → stade (5 + 100 jours). Missions du jour (leçon, palier, enregistrement semaine) +50 XP, série avec 2 jokers/semaine, XP ×2 après 3 jours d'absence.
+- Code : nouveau `app/jeu.js` (chargé avant prof.js). ProfAT expose `hooks.boucle` / `hooks.fin` et l'option `boucle:false`.
+- Testé dans l'aperçu iPhone (parcours complet section → boss → concert → affiche). Reste à tester sur le vrai iPhone : son, micro, téléchargement de l'affiche.
